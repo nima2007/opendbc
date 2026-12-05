@@ -111,12 +111,6 @@ class Car:
 
     self.CP.alternativeExperience = 0
     openpilot_enabled_toggle = self.params.get_bool("OpenpilotEnabledToggle")
-    # Stock-mode live switch: remember the toggle value these CarParams were built
-    # with. params_thread watches for it changing mid-drive and, once neither
-    # openpilot nor the stock system is engaged, requests an onroad cycle so the
-    # new mode (openpilot vs passive/stock) takes over without an ignition cycle.
-    self._op_toggle_at_build = openpilot_enabled_toggle
-    self._stock_switch_fired = False
     controller_available = self.CI.CC is not None and openpilot_enabled_toggle and not self.CP.dashcamOnly
     self.CP.passive = not controller_available or self.CP.dashcamOnly
     if self.CP.passive:
@@ -266,27 +260,7 @@ class Car:
     while not evt.is_set():
       self.is_metric = self.params.get_bool("IsMetric")
       self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
-      self._check_stock_switch()
       time.sleep(0.1)
-
-  def _check_stock_switch(self):
-    # Fire at most once per card lifetime, only on an actual toggle change, and
-    # only while fully manual: openpilot not controlling (carControl.enabled)
-    # and the stock cruise/autopilot not engaged (cruiseState.enabled, which
-    # card can see on the bus in passive mode). The onroad cycle rebuilds
-    # CarParams with the new toggle value; the panda then flips its safety
-    # model (tesla <-> noOutput) and the harness relay follows.
-    if self._stock_switch_fired:
-      return
-    if self.params.get_bool("OpenpilotEnabledToggle") == self._op_toggle_at_build:
-      return
-    if self.sm["carControl"].enabled:
-      return
-    if self.CS_prev is not None and self.CS_prev.cruiseState.enabled:
-      return
-    self._stock_switch_fired = True
-    cloudlog.warning("Stock-mode switch: OpenpilotEnabledToggle changed while disengaged, requesting onroad cycle")
-    self.params.put_bool("OnroadCycleRequested", True)
 
   def card_thread(self):
     e = threading.Event()
