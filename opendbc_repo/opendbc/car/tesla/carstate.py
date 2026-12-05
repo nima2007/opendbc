@@ -243,7 +243,19 @@ class CarState(CarStateBase):
         Bus.chassis: CANParser(DBC[CP.carFingerprint][Bus.chassis], [], CANBUS.chassis if CP.carFingerprint == CAR.TESLA_MODEL_S_HW3 else CANBUS.party),
       }
 
-    return {
+    parsers = {
       Bus.party: CANParser(DBC[CP.carFingerprint][Bus.party], [], CANBUS.party),
       Bus.ap_party: CANParser(DBC[CP.carFingerprint][Bus.party], [], CANBUS.autopilot_party)
     }
+
+    # HW2.5 AP does not broadcast DAS_settings on the AP-side party bus,
+    # so don't require it to be alive for the ap_party parser to be valid
+    try:
+      parsers[Bus.ap_party].vl["DAS_settings"]
+      for state in parsers[Bus.ap_party].message_states.values():
+        if state.name == "DAS_settings":
+          state.ignore_alive = True
+    except Exception:
+      pass
+
+    return parsers
